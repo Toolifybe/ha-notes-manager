@@ -1,0 +1,113 @@
+{
+  "exceptions": {
+    "note_not_found": {
+      "message": "Geen notitie gevonden met ID {note_id}."
+    },
+    "empty_title": {
+      "message": "De titel van de notitie mag niet leeg zijn."
+    },
+    "file_damaged": {
+      "message": "Het notitiebestand is beschadigd en kan niet gelezen worden. Er is niets gewijzigd; kijk in het logboek van Home Assistant."
+    }
+  },
+  "services": {
+    "add_note": {
+      "name": "Notitie toevoegen",
+      "description": "Voegt een nieuwe notitie toe aan de Notes Manager.",
+      "fields": {
+        "title": {
+          "name": "Titel",
+          "description": "Titel van de notitie."
+        },
+        "content": {
+          "name": "Inhoud",
+          "description": "Tekst van de notitie."
+        },
+        "color": {
+          "name": "Kleur",
+          "description": "Kleur van de notitie."
+        },
+        "type": {
+          "name": "Type",
+          "description": "text, checklist of numbered."
+        },
+        "items": {
+          "name": "Items",
+          "description": "Lijst met taken of items (maakt een checklist als er geen type is)."
+        },
+        "category": {
+          "name": "Categorie",
+          "description": "Categorie van de notitie."
+        },
+        "priority": {
+          "name": "Prioriteit",
+          "description": "low, medium of high."
+        },
+        "pinned": {
+          "name": "Vastgepind",
+          "description": "Houd de notitie bovenaan."
+        },
+        "reminder": {
+          "name": "Herinnering",
+          "description": "Datum en uur voor de herinnering."
+        }
+      }
+    },
+    "update_note": {
+      "name": "Notitie bijwerken",
+      "description": "Wijzigt een bestaande notitie. Enkel de velden die je invult veranderen.",
+      "fields": {
+        "note_id": {
+          "name": "Notitie-ID",
+          "description": "Het unieke ID van de notitie."
+        },
+        "title": {
+          "name": "Titel",
+          "description": "Titel van de notitie."
+        },
+        "content": {
+          "name": "Inhoud",
+          "description": "Tekst van de notitie."
+        },
+        "color": {
+          "name": "Kleur",
+          "description": "Kleur van de notitie."
+        },
+        "type": {
+          "name": "Type",
+          "description": "text, checklist of numbered."
+        },
+        "items": {
+          "name": "Items",
+          "description": "Lijst met taken of items (maakt een checklist als er geen type is)."
+        },
+        "category": {
+          "name": "Categorie",
+          "description": "Categorie van de notitie."
+        },
+        "priority": {
+          "name": "Prioriteit",
+          "description": "low, medium of high."
+        },
+        "pinned": {
+          "name": "Vastgepind",
+          "description": "Houd de notitie bovenaan."
+        },
+        "reminder": {
+          "name": "Herinnering",
+          "description": "Datum en uur voor de herinnering."
+        }
+      }
+    },
+    "delete_note": {
+      "name": "Notitie verwijderen",
+      "description": "Verwijdert een notitie uit de Notes Manager.",
+      "fields": {
+        "note_id": {
+          "name": "Notitie-ID",
+          "description": "Het unieke ID van de notitie."
+        }
+      }
+    }
+  }
+}

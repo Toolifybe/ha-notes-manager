@@ -2,8 +2,8 @@
 
 A custom Home Assistant integration to create, edit, and delete notes directly from your dashboard.
 
-[![hacs_badge](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://github.com/hacs/integration)
-![Version](https://img.shields.io/badge/version-3.0.1-blue.svg)
+[![Marketplace](https://img.shields.io/badge/Marketplace-Custom-orange.svg)](https://hacs.xyz)
+![Version](https://img.shields.io/badge/version-3.1.0-blue.svg)
 
 ---
 
@@ -38,19 +38,19 @@ A custom Home Assistant integration to create, edit, and delete notes directly f
 
 ---
 
-## 📦 Installation via HACS
+## 📦 Installation via Marketplace
 
 ### Step 1: Add as custom repository
 
-1. Open **HACS** in Home Assistant
-2. Click **Integrations** → **⋮ (three dots)** → **Custom repositories**
+1. Open **Marketplace** in the Home Assistant sidebar (formerly HACS)
+2. Click the **⋮** menu (top right) → **Custom repositories**
 3. Add the URL: `https://github.com/Toolifybe/ha-notes-manager`
-4. Category: **Integration**
+4. Type: **Integration**
 5. Click **Add**
 
 ### Step 2: Install
 
-1. Search for **"Notes Manager"** in HACS
+1. Search for **"Notes Manager"** in the Marketplace
 2. Click **Download**
 3. Restart Home Assistant
 
@@ -141,15 +141,16 @@ labels:
 
 ```
 ha-notes-manager/
-├── .github/workflows/release.yml   ← GitHub release per tag (HACS updates)
+├── .github/workflows/release.yml   ← GitHub release per tag (Marketplace updates)
 ├── hacs.json
 ├── README.md
+├── LICENSE
 └── custom_components/
     └── notes_manager/
         ├── __init__.py
         ├── manifest.json
         ├── services.yaml
-        ├── strings.json
+        ├── translations/     # action names, descriptions and error messages (en, nl)
         ├── brand/            # icon (light and dark), Home Assistant 2026.3+
         └── frontend/
             └── notes-manager-card.js
@@ -197,6 +198,9 @@ data:
 |------------|--------|----------|------------------------------|
 | `note_id`  | string | ✅        | The ID of the note to delete |
 
+`update_note` and `delete_note` with an unknown `note_id`, or `add_note` with an empty
+title, give a clear error (in your Home Assistant language) instead of doing nothing.
+
 ---
 
 ## ⏰ Reminders
@@ -231,8 +235,18 @@ actions:
 |----------|--------------------------------------|----------------|
 | `GET`    | `/api/notes_manager/notes`           | Get all notes  |
 | `POST`   | `/api/notes_manager/notes`           | Add a note     |
+| `GET`    | `/api/notes_manager/notes/{note_id}` | Get one note (with photos) |
 | `PUT`    | `/api/notes_manager/notes/{note_id}` | Update a note  |
 | `DELETE` | `/api/notes_manager/notes/{note_id}` | Delete a note  |
+
+`POST` and `PUT` check the note: known colors, types and priorities, text fields as
+text, at most 20 images per note (photos, web links or local paths). A wrong note
+gives HTTP 400.
+
+The event `notes_manager_updated` (live updates) contains the note **without photos**,
+with `image_count` and `images_changed`. Home Assistant stores every event in its
+database, so photos would make it grow on every change. The card fetches the note
+again only when its photos changed.
 
 ---
 
@@ -269,6 +283,18 @@ Sort order: **pinned** → **high** → **medium** → **low** → **none** → 
 
 ---
 
+## 🗑️ Removing the integration
+
+1. Remove the card(s) from your dashboards.
+2. Delete the `notes_manager:` line from `configuration.yaml`.
+3. In **Marketplace**, open Notes Manager → **⋮** → **Remove**, then restart Home Assistant.
+4. Under **Settings → Dashboards → ⋮ → Resources**, delete `/notes_manager/notes-manager-card.js`.
+5. Optional: delete the folder `/config/www/community/ha-notes-manager/`.
+6. Your notes stay in `/config/notes_manager_data.json` (plus `.bak`). Keep the file to
+   reinstall later with all notes, or delete it to remove everything.
+
+---
+
 ## 💾 Data Storage
 
 Notes are stored in:
@@ -286,6 +312,16 @@ Live updates use the websocket command `notes_manager/subscribe` (works for all 
 ---
 
 ## 📋 Changelog
+
+### v3.1.0
+- 🗄️ Live-update events no longer contain photos: Home Assistant stores every event in its database, so each change (even ticking a checklist item) wrote the photos again. Cards now fetch a note only when its photos changed (new: `GET /api/notes_manager/notes/{id}`)
+- 🛡️ The API checks notes before saving (colors, types, priorities, text fields, at most 20 images); a wrong note gives HTTP 400
+- ⚠️ Clear, translated errors for actions: unknown note ID (also for `delete_note`, which used to do nothing), empty title, damaged notes file
+- 🌍 Action names, descriptions and errors in English and Dutch (`translations/`); the unused `strings.json` is gone
+- 📐 Sections view: the card starts at full width and cannot be made narrower than half a section
+- 📖 README: how to remove the integration; installation via Marketplace (formerly HACS)
+- ⏰ Planned reminders are cancelled cleanly when Home Assistant stops
+- 🧹 `hacs.json` cleaned up (minimum Home Assistant 2023.11), `.gitignore` added; release workflow supports pre-releases (`v4.0.0-beta.1`)
 
 ### v3.0.1
 - 🖼️ Own icon (light and dark) in `brand/`, shown in Settings → Devices & services from Home Assistant 2026.3.

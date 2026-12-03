@@ -1,7 +1,9 @@
 name: Release
 
-# Bij elke tag v<x.y.z> een GitHub-release maken, zodat HACS de update toont
+# Bij elke tag v<x.y.z> een GitHub-release maken, zodat de Marketplace de update toont
 # in Instellingen → Updates. De notities komen uit de changelog in README.md.
+# Een tag met een achtervoegsel (v4.0.0-beta.1) wordt een pre-release: enkel zichtbaar
+# voor wie in de Marketplace "Pre-releases opnemen" aanzet.
 on:
   push:
     tags:
@@ -19,6 +21,7 @@ jobs:
       - name: Versie controleren
         run: |
           TAG="${GITHUB_REF_NAME#v}"
+          TAG="${TAG%%-*}"   # v4.0.0-beta.1 → 4.0.0
           JS=$(grep -oP 'CARD_VERSION = "\K[0-9.]+' custom_components/notes_manager/frontend/notes-manager-card.js)
           MANIFEST=$(python3 -c "import json; print(json.load(open('custom_components/notes_manager/manifest.json'))['version'])")
           echo "tag=$TAG js=$JS manifest=$MANIFEST"
@@ -29,7 +32,8 @@ jobs:
 
       - name: Notities uit de changelog halen
         run: |
-          awk -v v="### ${GITHUB_REF_NAME}" '
+          BASE="${GITHUB_REF_NAME%%-*}"
+          awk -v v="### ${BASE}" '
             $0 == v { on = 1; next }
             on && /^### / { exit }
             on && /^## / { exit }
@@ -43,3 +47,4 @@ jobs:
         with:
           name: ${{ github.ref_name }}
           body_path: notes.md
+          prerelease: ${{ contains(github.ref_name, '-') }}

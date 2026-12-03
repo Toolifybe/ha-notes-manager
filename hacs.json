@@ -1,12 +1,4 @@
 {
   "name": "Notes Manager",
-  "description": "A simple notes manager integration for Home Assistant. Create, edit and delete notes from your dashboard.",
-  "render_readme": true,
-  "domains": [
-    "notes_manager"
-  ],
-  "documentation": "https://github.com/Toolifybe/ha-notes-manager",
-  "issue_tracker": "https://github.com/Toolifybe/ha-notes-manager/issues",
-  "homeassistant": "2023.1.0",
-  "content_in_root": false
+  "homeassistant": "2023.11.0"
 }

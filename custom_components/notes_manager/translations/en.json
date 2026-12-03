@@ -1,0 +1,113 @@
+{
+  "exceptions": {
+    "note_not_found": {
+      "message": "No note found with ID {note_id}."
+    },
+    "empty_title": {
+      "message": "The title of the note cannot be empty."
+    },
+    "file_damaged": {
+      "message": "The notes file is damaged and cannot be read. Nothing was changed; see the Home Assistant log."
+    }
+  },
+  "services": {
+    "add_note": {
+      "name": "Add note",
+      "description": "Add a new note to the Notes Manager.",
+      "fields": {
+        "title": {
+          "name": "Title",
+          "description": "Title of the note."
+        },
+        "content": {
+          "name": "Content",
+          "description": "Text of the note."
+        },
+        "color": {
+          "name": "Color",
+          "description": "Color of the note."
+        },
+        "type": {
+          "name": "Type",
+          "description": "text, checklist or numbered."
+        },
+        "items": {
+          "name": "Items",
+          "description": "List of tasks or items (makes a checklist when no type is given)."
+        },
+        "category": {
+          "name": "Category",
+          "description": "Category of the note."
+        },
+        "priority": {
+          "name": "Priority",
+          "description": "low, medium or high."
+        },
+        "pinned": {
+          "name": "Pinned",
+          "description": "Keep the note at the top."
+        },
+        "reminder": {
+          "name": "Reminder",
+          "description": "Date and time for the reminder."
+        }
+      }
+    },
+    "update_note": {
+      "name": "Update note",
+      "description": "Change an existing note. Only the fields you fill in change.",
+      "fields": {
+        "note_id": {
+          "name": "Note ID",
+          "description": "The unique ID of the note."
+        },
+        "title": {
+          "name": "Title",
+          "description": "Title of the note."
+        },
+        "content": {
+          "name": "Content",
+          "description": "Text of the note."
+        },
+        "color": {
+          "name": "Color",
+          "description": "Color of the note."
+        },
+        "type": {
+          "name": "Type",
+          "description": "text, checklist or numbered."
+        },
+        "items": {
+          "name": "Items",
+          "description": "List of tasks or items (makes a checklist when no type is given)."
+        },
+        "category": {
+          "name": "Category",
+          "description": "Category of the note."
+        },
+        "priority": {
+          "name": "Priority",
+          "description": "low, medium or high."
+        },
+        "pinned": {
+          "name": "Pinned",
+          "description": "Keep the note at the top."
+        },
+        "reminder": {
+          "name": "Reminder",
+          "description": "Date and time for the reminder."
+        }
+      }
+    },
+    "delete_note": {
+      "name": "Delete note",
+      "description": "Delete a note from the Notes Manager.",
+      "fields": {
+        "note_id": {
+          "name": "Note ID",
+          "description": "The unique ID of the note."
+        }
+      }
+    }
+  }
+}

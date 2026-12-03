@@ -13,8 +13,9 @@ import voluptuous as vol
 
 from homeassistant.components import persistent_notification, websocket_api
 from homeassistant.components.http import HomeAssistantView
+from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import HomeAssistant, ServiceCall, callback
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.event import async_track_point_in_time
 from homeassistant.helpers.typing import ConfigType
@@ -44,11 +45,16 @@ QUIET_FIELDS = ("pinned",)
 MISSED_REMINDER_WINDOW = timedelta(hours=12)
 
 COLORS = ["yellow", "blue", "green", "pink", "purple", "orange"]
+TYPES = ["text", "checklist", "numbered"]
+PRIORITIES = ["", "low", "medium", "high"]
+MAX_IMAGES = 20
+MAX_IMAGE_LEN = 4_000_000  # characters of one data:image link (the card makes photos far smaller)
+MAX_TEXT_LEN = 100_000
 EXTRA_FIELDS = {
-    vol.Optional("type"): vol.In(["text", "checklist", "numbered"]),
+    vol.Optional("type"): vol.In(TYPES),
     vol.Optional("items"): vol.All(cv.ensure_list, [cv.string]),
     vol.Optional("category"): cv.string,
-    vol.Optional("priority"): vol.In(["", "low", "medium", "high"]),
+    vol.Optional("priority"): vol.In(PRIORITIES),
     vol.Optional("pinned"): cv.boolean,
     vol.Optional("reminder"): vol.Any(None, cv.datetime),
 }
@@ -76,6 +82,51 @@ SERVICE_DELETE_NOTE_SCHEMA = vol.Schema(
     {
         vol.Required(ATTR_NOTE_ID): cv.string,
     }
+)
+
+def _is_image(value) -> bool:
+    """Uploaded photo (data:image), web link or local path (the same rule as the card)."""
+    return (isinstance(value, str) and len(value) <= MAX_IMAGE_LEN
+            and value.startswith(("data:image/", "http://", "https://", "/")) and not value.startswith("//"))
+
+
+def _images(value):
+    """Keep the valid images; others are dropped (the card never shows them either)."""
+    if not isinstance(value, list):
+        raise vol.Invalid("images must be a list")
+    keep = [v for v in value if _is_image(v)]
+    if len(keep) > MAX_IMAGES:
+        raise vol.Invalid(f"at most {MAX_IMAGES} images per note")
+    return keep
+
+
+def _iso_or_none(value):
+    if value in (None, ""):
+        return None
+    if not isinstance(value, str) or dt_util.parse_datetime(value) is None:
+        raise vol.Invalid("reminder must be a date and time (ISO 8601)")
+    return value
+
+
+_text = vol.All(str, vol.Length(max=MAX_TEXT_LEN))
+
+# What the card may send to the API. Unknown fields (id, created_at, ...) are dropped.
+NOTE_BODY_SCHEMA = vol.Schema(
+    {
+        vol.Optional("title"): vol.All(str, vol.Length(max=1000)),
+        vol.Optional("content"): _text,
+        vol.Optional("color"): vol.In(COLORS),
+        vol.Optional("type"): vol.In(TYPES),
+        vol.Optional("checklist"): vol.All(list, vol.Length(max=1000), [vol.Schema(
+            {vol.Optional("text", default=""): _text, vol.Optional("checked", default=False): bool},
+            extra=vol.REMOVE_EXTRA)]),
+        vol.Optional("images"): _images,
+        vol.Optional("pinned"): bool,
+        vol.Optional("reminder"): _iso_or_none,
+        vol.Optional("category"): vol.All(str, vol.Length(max=200)),
+        vol.Optional("priority"): vol.In(PRIORITIES),
+    },
+    extra=vol.REMOVE_EXTRA,
 )
 
 CONFIG_SCHEMA = vol.Schema(
@@ -231,7 +282,19 @@ class NotesStore:
         await self.schedule_reminders(data)
         return result
 
-    def fire(self, payload: dict):
+    def fire(self, action: str, note: dict | None = None, *, note_id: str | None = None,
+             images_changed: bool = False):
+        """Tell open cards what changed. Photos are left out: Home Assistant stores
+        every event in its database, and photos can be hundreds of kB each. Cards
+        fetch the note again when its photos changed."""
+        payload: dict = {"action": action}
+        if note is not None:
+            light = {k: v for k, v in note.items() if k != "images"}
+            light["image_count"] = len(note.get("images") or [])
+            payload["note"] = light
+            payload["images_changed"] = images_changed
+        if note_id is not None:
+            payload["note_id"] = note_id
         self.hass.bus.async_fire(EVENT_UPDATED, payload)
 
     # ── reminders ──
@@ -242,9 +305,7 @@ class NotesStore:
                 data = await self.load()
             except DataFileError:
                 return
-        for unsub in self._reminder_unsubs.values():
-            unsub()
-        self._reminder_unsubs = {}
+        self.cancel_reminders()
         now = dt_util.now()
         for note in data.get("notes", []):
             when = dt_util.parse_datetime(note.get("reminder") or "") if note.get("reminder") else None
@@ -258,6 +319,12 @@ class NotesStore:
                 continue
             self._reminder_unsubs[note["id"]] = async_track_point_in_time(
                 self.hass, self._make_cb(note["id"]), when)
+
+    @callback
+    def cancel_reminders(self, _event=None) -> None:
+        for unsub in self._reminder_unsubs.values():
+            unsub()
+        self._reminder_unsubs = {}
 
     def _make_cb(self, note_id: str):
         @callback
@@ -297,7 +364,7 @@ class NotesStore:
         persistent_notification.async_create(
             self.hass, text or " ", title=f"⏰ {sent.get('title', '')}",
             notification_id=f"{DOMAIN}_{note_id}")
-        self.fire({"action": "update", "note": sent})
+        self.fire("update", sent)
 
 
 # ─── Setup ────────────────────────────────────────────────────────────
@@ -378,13 +445,22 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     store = NotesStore(hass)
     hass.data[DOMAIN] = store
 
+    def damaged(err: DataFileError) -> HomeAssistantError:
+        return HomeAssistantError(translation_domain=DOMAIN, translation_key="file_damaged")
+
+    def not_found(note_id: str) -> ServiceValidationError:
+        return ServiceValidationError(translation_domain=DOMAIN, translation_key="note_not_found",
+                                      translation_placeholders={"note_id": note_id})
+
     async def handle_add_note(call: ServiceCall) -> None:
+        if not str(call.data.get(ATTR_TITLE, "")).strip():
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="empty_title")
         note = _build_note(_service_body(dict(call.data)))
         try:
             await store.update(lambda data: data["notes"].append(note))
         except DataFileError as err:
-            raise HomeAssistantError(str(err)) from err
-        store.fire({"action": "add", "note": note})
+            raise damaged(err) from err
+        store.fire("add", note, images_changed=bool(note.get("images")))
 
     async def handle_update_note(call: ServiceCall) -> None:
         note_id = call.data[ATTR_NOTE_ID]
@@ -398,10 +474,10 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         try:
             note = await store.update(change)
         except DataFileError as err:
-            raise HomeAssistantError(str(err)) from err
+            raise damaged(err) from err
         if note is None:
-            raise HomeAssistantError(f"Note not found: {note_id}")
-        store.fire({"action": "update", "note": note})
+            raise not_found(note_id)
+        store.fire("update", note)  # actions cannot change photos
 
     async def handle_delete_note(call: ServiceCall) -> None:
         note_id = call.data[ATTR_NOTE_ID]
@@ -414,9 +490,10 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         try:
             deleted = await store.update(change)
         except DataFileError as err:
-            raise HomeAssistantError(str(err)) from err
-        if deleted:
-            store.fire({"action": "delete", "note_id": note_id})
+            raise damaged(err) from err
+        if not deleted:
+            raise not_found(note_id)
+        store.fire("delete", note_id=note_id)
 
     hass.services.async_register(DOMAIN, SERVICE_ADD_NOTE, handle_add_note, schema=SERVICE_ADD_NOTE_SCHEMA)
     hass.services.async_register(DOMAIN, SERVICE_UPDATE_NOTE, handle_update_note, schema=SERVICE_UPDATE_NOTE_SCHEMA)
@@ -427,12 +504,27 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     websocket_api.async_register_command(hass, _ws_subscribe)
 
     await store.schedule_reminders()
+    hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, store.cancel_reminders)
     _LOGGER.info("Notes Manager integration loaded successfully")
     return True
 
 
 def _error(view, err):
     return view.json({"error": str(err)}, status_code=500)
+
+
+async def _valid_body(view, request):
+    """(body, None) when the request is valid, else (None, 400 response)."""
+    try:
+        body = await request.json()
+    except ValueError:
+        return None, view.json_message("Invalid JSON", status_code=400)
+    if not isinstance(body, dict):
+        return None, view.json_message("A note must be an object", status_code=400)
+    try:
+        return NOTE_BODY_SCHEMA(body), None
+    except vol.Invalid as err:
+        return None, view.json_message(f"Invalid note: {err}", status_code=400)
 
 
 class NotesView(HomeAssistantView):
@@ -450,12 +542,15 @@ class NotesView(HomeAssistantView):
 
     async def post(self, request):
         store: NotesStore = request.app["hass"].data[DOMAIN]
-        note = _build_note(await request.json())
+        body, error = await _valid_body(self, request)
+        if error is not None:
+            return error
+        note = _build_note(body)
         try:
             await store.update(lambda data: data["notes"].append(note))
         except (DataFileError, OSError) as err:
             return _error(self, err)
-        store.fire({"action": "add", "note": note})
+        store.fire("add", note, images_changed=bool(note.get("images")))
         return self.json(note)
 
 
@@ -464,23 +559,40 @@ class NoteDetailView(HomeAssistantView):
     name = "api:notes_manager:note_detail"
     requires_auth = True
 
+    async def get(self, request, note_id):
+        """One note with its photos (cards use this after a live update)."""
+        store: NotesStore = request.app["hass"].data[DOMAIN]
+        try:
+            data = await store.load()
+        except DataFileError as err:
+            return _error(self, err)
+        note = next((n for n in data["notes"] if n.get("id") == note_id), None)
+        if note is None:
+            return self.json_message("Note not found", status_code=404)
+        return self.json(note)
+
     async def put(self, request, note_id):
         store: NotesStore = request.app["hass"].data[DOMAIN]
-        body = await request.json()
+        body, error = await _valid_body(self, request)
+        if error is not None:
+            return error
 
         def change(data):
             for note in data["notes"]:
                 if note.get("id") == note_id:
-                    return _build_note(body, existing=note)
+                    before = list(note.get("images") or [])
+                    _build_note(body, existing=note)
+                    return note, before != list(note.get("images") or [])
             return None
 
         try:
-            note = await store.update(change)
+            result = await store.update(change)
         except (DataFileError, OSError) as err:
             return _error(self, err)
-        if note is None:
+        if result is None:
             return self.json_message("Note not found", status_code=404)
-        store.fire({"action": "update", "note": note})
+        note, images_changed = result
+        store.fire("update", note, images_changed=images_changed)
         return self.json(note)
 
     async def delete(self, request, note_id):
@@ -497,5 +609,5 @@ class NoteDetailView(HomeAssistantView):
             return _error(self, err)
         if not deleted:
             return self.json_message("Note not found", status_code=404)
-        store.fire({"action": "delete", "note_id": note_id})
+        store.fire("delete", note_id=note_id)
         return self.json_message("Note deleted")

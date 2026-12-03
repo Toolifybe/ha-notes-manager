@@ -1,9 +1,9 @@
 /**
  * Notes Manager Card for Home Assistant
- * v3.0.1
+ * v3.1.0
  */
 
-const CARD_VERSION = "3.0.1";
+const CARD_VERSION = "3.1.0";
 
 const DEFAULT_LABELS = {
   title: "Notities",
@@ -323,6 +323,8 @@ class NotesManagerCard extends HTMLElement {
   }
 
   getCardSize() { return 4; }
+  // Sections view: full width by default, never narrower than half a section.
+  getGridOptions() { return { columns: 12, min_columns: 6 }; }
   static getStubConfig() { return {}; }
   static getConfigElement() { return document.createElement("notes-manager-card-editor"); }
 
@@ -371,7 +373,15 @@ class NotesManagerCard extends HTMLElement {
       this._notes = this._notes.filter(n => n.id !== data.note_id);
     } else if (data.note?.id) {
       const i = this._notes.findIndex(n => n.id === data.note.id);
-      if (i >= 0) this._notes[i] = data.note; else this._notes.push(data.note);
+      let note = data.note;
+      // Live events leave the photos out (HA stores every event in its database):
+      // keep the photos we have, or fetch the note when its photos changed.
+      if (!Array.isArray(note.images)) {
+        const old = i >= 0 ? this._notes[i] : null;
+        if (data.images_changed || (!old && note.image_count)) { this._fetchNote(note.id); return; }
+        note = { ...note, images: old?.images || [] };
+      }
+      if (i >= 0) this._notes[i] = note; else this._notes.push(note);
     } else {
       this._fetchNotes();
       return;
@@ -405,6 +415,15 @@ class NotesManagerCard extends HTMLElement {
       this._renderCategoryFilter();
       this._renderNotes();
     } catch (e) { this._showError(e); }
+  }
+
+  async _fetchNote(id) {
+    try {
+      const note = await this._hass.callApi("GET", `notes_manager/notes/${encodeURIComponent(id)}`);
+      this._applyChange({ action: "update", note });
+    } catch (e) {
+      this._fetchNotes();
+    }
   }
 
   // Returns true when the server really saved it
