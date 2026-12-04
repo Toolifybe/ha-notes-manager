@@ -1,0 +1,13 @@
+{
+  "services": {
+    "add_note": {
+      "service": "mdi:note-plus-outline"
+    },
+    "update_note": {
+      "service": "mdi:note-edit-outline"
+    },
+    "delete_note": {
+      "service": "mdi:note-remove-outline"
+    }
+  }
+}

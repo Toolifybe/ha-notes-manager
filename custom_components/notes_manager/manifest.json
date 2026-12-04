@@ -1,20 +1,21 @@
 {
   "domain": "notes_manager",
   "name": "Notes Manager",
-  "version": "3.1.0",
+  "version": "4.0.0",
   "documentation": "https://github.com/Toolifybe/ha-notes-manager",
   "issue_tracker": "https://github.com/Toolifybe/ha-notes-manager/issues",
   "codeowners": [
     "@toolifybe"
   ],
-  "requirements": [],
   "dependencies": [
     "http",
     "websocket_api",
     "persistent_notification",
     "lovelace"
   ],
-  "config_flow": false,
+  "requirements": [],
+  "config_flow": true,
   "iot_class": "local_push",
-  "integration_type": "hub"
+  "integration_type": "service",
+  "single_config_entry": true
 }

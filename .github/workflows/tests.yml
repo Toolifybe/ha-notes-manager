@@ -1,0 +1,24 @@
+name: Tests
+
+# pytest met pytest-homeassistant-custom-component bij elke push en pull request.
+on:
+  push:
+  pull_request:
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: Install
+        run: |
+          pip install pytest-homeassistant-custom-component
+          # The integration depends on `frontend`, which needs the frontend package of the same HA version.
+          pip install "$(python -c "import json, os, homeassistant.components.frontend as f; print(json.load(open(os.path.join(os.path.dirname(f.__file__), 'manifest.json')))['requirements'][0])")"
+      - name: Versions
+        run: pip show homeassistant pytest-homeassistant-custom-component | grep -E '^(Name|Version)'
+      - name: Test
+        run: pytest -q

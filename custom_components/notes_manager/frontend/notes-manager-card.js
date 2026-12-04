@@ -1,9 +1,9 @@
 /**
  * Notes Manager Card for Home Assistant
- * v3.1.0
+ * v4.0.0
  */
 
-const CARD_VERSION = "3.1.0";
+const CARD_VERSION = "4.0.0";
 
 const DEFAULT_LABELS = {
   title: "Notities",
@@ -49,6 +49,26 @@ function esc(value) {
 function safeImg(url) {
   const u = String(url ?? "").trim();
   return /^(data:image\/|https?:\/\/|\/(?!\/))/i.test(u) ? u : "";
+}
+
+// Photos of the integration itself (v4): only for logged-in users. An <img> cannot
+// send the login token, so they are fetched with it and shown as a blob (one fetch
+// per photo, shared by all cards on the page).
+const NM_IMAGE_URL = "/api/notes_manager/images/";
+const ownImages = new Map();
+function isOwnImage(src) { return String(src || "").startsWith(NM_IMAGE_URL); }
+function loadOwnImage(hass, src) {
+  if (!ownImages.has(src)) {
+    ownImages.set(src, hass.fetchWithAuth(src)
+      .then(r => (r.ok ? r.blob() : Promise.reject(new Error(String(r.status)))))
+      .then(blob => URL.createObjectURL(blob))
+      .catch(() => { ownImages.delete(src); return ""; }));
+  }
+  return ownImages.get(src);
+}
+// src="..." for an <img>; our own photos get their address once they are loaded (see _fillImages)
+function imgSrc(src) {
+  return isOwnImage(src) ? `src="" data-nm-src="${esc(src)}"` : `src="${esc(src)}"`;
 }
 
 function shrinkCanvas(img, max, quality) {
@@ -391,6 +411,14 @@ class NotesManagerCard extends HTMLElement {
     this._renderNotes();
   }
 
+  _fillImages(root) {
+    root.querySelectorAll("img[data-nm-src]").forEach(img => {
+      const src = img.dataset.nmSrc;
+      img.removeAttribute("data-nm-src");
+      loadOwnImage(this._hass, src).then(url => { if (url) img.src = url; });
+    });
+  }
+
   _updateCategories() {
     const cats = new Set();
     this._notes.forEach(n => { if (n.category) cats.add(n.category); });
@@ -703,7 +731,8 @@ class NotesManagerCard extends HTMLElement {
       pendingImages.forEach((src, i) => {
         const wrap = document.createElement("div");
         wrap.className = "image-preview-wrap";
-        wrap.innerHTML = `<img src="${esc(safeImg(src))}" /><button type="button" class="remove-img">${ic("close")}</button>`;
+        wrap.innerHTML = `<img ${imgSrc(safeImg(src))} /><button type="button" class="remove-img">${ic("close")}</button>`;
+        this._fillImages(wrap);
         wrap.querySelector(".remove-img").addEventListener("click", () => { pendingImages.splice(i, 1); renderImagePreviews(); });
         container.appendChild(wrap);
       });
@@ -821,7 +850,13 @@ class NotesManagerCard extends HTMLElement {
 
     this._openModal = openModal;
     this._triggerDelete = (id) => { pendingDeleteId = id; r.getElementById("confirm-modal").classList.add("open"); };
-    this._openLightbox = (src) => { r.getElementById("lightbox-img").src = src; r.getElementById("lightbox").classList.add("open"); };
+    this._openLightbox = (src) => {
+      const img = r.getElementById("lightbox-img");
+      img.src = "";
+      if (isOwnImage(src)) loadOwnImage(this._hass, src).then(url => { img.src = url; });
+      else img.src = src;
+      r.getElementById("lightbox").classList.add("open");
+    };
     this._toggleChecklistItem = async (noteId, itemIndex, checked) => {
       const note = this._notes.find(n => n.id === noteId);
       if (!note) return;
@@ -949,12 +984,13 @@ class NotesManagerCard extends HTMLElement {
         </div>
         ${badges ? `<div class="badges">${badges}</div>` : ""}
         ${bodyHtml}
-        ${imgs.length ? `<div class="note-images">${imgs.map((src, i) => `<img src="${esc(src)}" data-i="${i}" class="note-img" loading="lazy" />`).join("")}</div>` : ""}
+        ${imgs.length ? `<div class="note-images">${imgs.map((src, i) => `<img ${imgSrc(src)} data-i="${i}" class="note-img" loading="lazy" />`).join("")}</div>` : ""}
         <div class="note-foot">
           ${reminder ? `<span class="note-reminder ${reminder.expired ? "expired" : ""}">${ic(reminder.expired ? "bell-check-outline" : "bell-outline")}${esc(reminder.str)}</span>` : "<span></span>"}
           <span>${esc(date)}</span>
         </div>`;
       if (q) markText(card, q);
+      this._fillImages(card);
 
       card.querySelector(".pin-btn").addEventListener("click", e => { e.stopPropagation(); this._togglePin(note); });
       card.querySelector(".dupe-btn").addEventListener("click", e => { e.stopPropagation(); this._duplicateNote(note); });

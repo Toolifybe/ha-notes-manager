@@ -1,4 +1,22 @@
 {
+  "config": {
+    "step": {
+      "user": {
+        "title": "Notes Manager",
+        "description": "Notities, checklists en herinneringen op je dashboards. De notities staan in /config/notes_manager_data.json, de foto's in /config/notes_manager_images/."
+      }
+    },
+    "abort": {
+      "already_configured": "De Notes Manager is al ingesteld.",
+      "single_instance_allowed": "De Notes Manager is al ingesteld."
+    }
+  },
+  "issues": {
+    "deprecated_yaml": {
+      "title": "Haal notes_manager: uit configuration.yaml",
+      "description": "De Notes Manager stel je nu in via **Instellingen → Apparaten & diensten**. Je instelling uit configuration.yaml is daar automatisch naartoe verhuisd, met al je notities.\n\nHaal de regel `notes_manager:` uit configuration.yaml en herstart Home Assistant om deze melding op te lossen."
+    }
+  },
   "exceptions": {
     "note_not_found": {
       "message": "Geen notitie gevonden met ID {note_id}."
@@ -8,6 +26,9 @@
     },
     "file_damaged": {
       "message": "Het notitiebestand is beschadigd en kan niet gelezen worden. Er is niets gewijzigd; kijk in het logboek van Home Assistant."
+    },
+    "not_loaded": {
+      "message": "De Notes Manager is niet geladen. Kijk bij Instellingen → Apparaten & diensten."
     }
   },
   "services": {

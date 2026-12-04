@@ -1,4 +1,22 @@
 {
+  "config": {
+    "step": {
+      "user": {
+        "title": "Notes Manager",
+        "description": "Notes, checklists and reminders on your dashboards. The notes are stored in /config/notes_manager_data.json, the photos in /config/notes_manager_images/."
+      }
+    },
+    "abort": {
+      "already_configured": "The Notes Manager is already set up.",
+      "single_instance_allowed": "The Notes Manager is already set up."
+    }
+  },
+  "issues": {
+    "deprecated_yaml": {
+      "title": "Remove notes_manager: from configuration.yaml",
+      "description": "The Notes Manager is now set up under **Settings → Devices & services**. Your setting from configuration.yaml has been moved there automatically, with all your notes.\n\nRemove the line `notes_manager:` from configuration.yaml and restart Home Assistant to fix this message."
+    }
+  },
   "exceptions": {
     "note_not_found": {
       "message": "No note found with ID {note_id}."
@@ -8,6 +26,9 @@
     },
     "file_damaged": {
       "message": "The notes file is damaged and cannot be read. Nothing was changed; see the Home Assistant log."
+    },
+    "not_loaded": {
+      "message": "The Notes Manager is not loaded. Check Settings → Devices & services."
     }
   },
   "services": {

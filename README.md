@@ -3,7 +3,7 @@
 A custom Home Assistant integration to create, edit, and delete notes directly from your dashboard.
 
 [![Marketplace](https://img.shields.io/badge/Marketplace-Custom-orange.svg)](https://hacs.xyz)
-![Version](https://img.shields.io/badge/version-3.1.0-blue.svg)
+![Version](https://img.shields.io/badge/version-4.0.0-blue.svg)
 
 ---
 
@@ -23,7 +23,8 @@ A custom Home Assistant integration to create, edit, and delete notes directly f
 - ✅ **Reminders** with date & time: a Home Assistant notification + event `notes_manager_reminder` at that moment
 - ✅ **Categories** with filter bar
 - ✅ Notes sorted by most recently edited (ticking off or pinning does not move a note)
-- ✅ Notes saved safely in your HA config directory (with `.bak` backup)
+- ✅ Notes saved safely in your HA config directory (with `.bak` backup), photos as separate files
+- ✅ **Set up from the UI** (Settings → Devices & services), reload without restarting
 - ✅ **Live on every device**, also for non-admin users
 - ✅ Tap a note to edit it (works on phones and tablets)
 - ✅ Card loaded automatically as a dashboard resource (with version, no cache problems)
@@ -54,11 +55,11 @@ A custom Home Assistant integration to create, edit, and delete notes directly f
 2. Click **Download**
 3. Restart Home Assistant
 
-### Step 3: Add to configuration.yaml
+### Step 3: Add the integration
 
-```yaml
-notes_manager:
-```
+**Settings → Devices & services → + Add integration → Notes Manager**. There is nothing
+to fill in. (Before v4.0.0 this was a `notes_manager:` line in `configuration.yaml`;
+see *Upgrading from v3* below.)
 
 ### Step 4: Add the Lovelace card
 
@@ -71,6 +72,27 @@ The integration adds the card as a dashboard resource itself (since v3.0.0):
 `/local/community/ha-notes-manager/notes-manager-card.js` is replaced automatically.
 After an update: restart HA and refresh the page (Ctrl+F5) once.
 Dashboards in YAML mode: add `/notes_manager/notes-manager-card.js` as a JavaScript module yourself.
+
+### Upgrading from v3
+
+Nothing is lost and you do not have to do anything special:
+
+1. Update in the Marketplace and restart Home Assistant.
+2. If you had `notes_manager:` in `configuration.yaml`, the integration moves itself to
+   **Settings → Devices & services** and shows a repair *Remove notes_manager: from
+   configuration.yaml*. Remove that line and restart once more.
+3. On the first start, v4 copies `notes_manager_data.json` (and `.bak`) to
+   `/config/notes_manager_backup_v3/`, exactly as they were. This copy is never overwritten.
+4. Then the photos move out of the notes file into `/config/notes_manager_images/`.
+   The notes keep a link to each photo. A photo that cannot be stored as a file
+   (e.g. SVG) simply stays inside the note.
+5. Refresh the dashboard (Ctrl+F5) once.
+
+**Back to v3.1.0?** First delete Notes Manager under **Settings → Devices & services**
+(your notes stay). Then install v3.1.0 via the Marketplace (**⋮ → Install another
+version**), put `notes_manager:` back in `configuration.yaml` and copy
+`notes_manager_backup_v3/notes_manager_data.json` back to `/config/`. Notes made
+or changed after the update are then not included.
 
 ### Card options
 
@@ -142,12 +164,23 @@ labels:
 ```
 ha-notes-manager/
 ├── .github/workflows/release.yml   ← GitHub release per tag (Marketplace updates)
+├── .github/workflows/tests.yml     ← pytest on every push
+├── tests/                          ← pytest-homeassistant-custom-component
 ├── hacs.json
 ├── README.md
 ├── LICENSE
 └── custom_components/
     └── notes_manager/
-        ├── __init__.py
+        ├── __init__.py       # setup, config entry, YAML import
+        ├── config_flow.py    # Settings → Devices & services
+        ├── store.py          # notes file: safe load/save, one-time backup
+        ├── images.py         # photos as files
+        ├── reminders.py      # reminders
+        ├── views.py          # HTTP API for the card
+        ├── services.py       # actions
+        ├── card.py           # serves the card, dashboard resource
+        ├── const.py
+        ├── icons.json
         ├── manifest.json
         ├── services.yaml
         ├── translations/     # action names, descriptions and error messages (en, nl)
@@ -235,18 +268,25 @@ actions:
 |----------|--------------------------------------|----------------|
 | `GET`    | `/api/notes_manager/notes`           | Get all notes  |
 | `POST`   | `/api/notes_manager/notes`           | Add a note     |
-| `GET`    | `/api/notes_manager/notes/{note_id}` | Get one note (with photos) |
+| `GET`    | `/api/notes_manager/notes/{note_id}` | Get one note   |
 | `PUT`    | `/api/notes_manager/notes/{note_id}` | Update a note  |
 | `DELETE` | `/api/notes_manager/notes/{note_id}` | Delete a note  |
+| `GET`    | `/api/notes_manager/images/{name}`   | A photo (logged-in users only) |
 
 `POST` and `PUT` check the note: known colors, types and priorities, text fields as
 text, at most 20 images per note (photos, web links or local paths). A wrong note
 gives HTTP 400.
 
-The event `notes_manager_updated` (live updates) contains the note **without photos**,
-with `image_count` and `images_changed`. Home Assistant stores every event in its
-database, so photos would make it grow on every change. The card fetches the note
-again only when its photos changed.
+A photo uploaded in the card arrives as a `data:image` and is stored as a file in
+`/config/notes_manager_images/`; the note gets the link `/api/notes_manager/images/<name>`.
+Like the rest of the API, these links only work for logged-in users (the card fetches
+them with your login), so photos are never public. A photo file is deleted when no note
+uses it any more.
+
+The event `notes_manager_updated` (live updates) contains the note with these short
+links, plus `image_count` and `images_changed`. A photo that is still a `data:image` is
+never sent in an event (Home Assistant stores every event in its database).
+While the integration is not loaded (e.g. disabled), the API answers HTTP 503.
 
 ---
 
@@ -286,21 +326,25 @@ Sort order: **pinned** → **high** → **medium** → **low** → **none** → 
 ## 🗑️ Removing the integration
 
 1. Remove the card(s) from your dashboards.
-2. Delete the `notes_manager:` line from `configuration.yaml`.
+2. **Settings → Devices & services → Notes Manager → ⋮ → Delete**.
 3. In **Marketplace**, open Notes Manager → **⋮** → **Remove**, then restart Home Assistant.
 4. Under **Settings → Dashboards → ⋮ → Resources**, delete `/notes_manager/notes-manager-card.js`.
 5. Optional: delete the folder `/config/www/community/ha-notes-manager/`.
-6. Your notes stay in `/config/notes_manager_data.json` (plus `.bak`). Keep the file to
-   reinstall later with all notes, or delete it to remove everything.
+6. Removing never deletes notes. They stay in `/config/notes_manager_data.json` (plus `.bak`)
+   and `/config/notes_manager_images/`. Keep them to reinstall later with all notes, or delete
+   them (and `notes_manager_backup_v3/`) to remove everything.
 
 ---
 
 ## 💾 Data Storage
 
-Notes are stored in:
 ```
-<HA config directory>/notes_manager_data.json
+<HA config directory>/notes_manager_data.json      ← the notes
+<HA config directory>/notes_manager_images/        ← the photos (since v4.0.0)
+<HA config directory>/notes_manager_backup_v3/     ← copy from before v4.0.0 (made once)
 ```
+
+All of these are included in a Home Assistant backup.
 
 The file is written safely (temporary file first) and the previous version is kept as
 `notes_manager_data.json.bak`. If the file is ever damaged, it is copied to
@@ -312,6 +356,14 @@ Live updates use the websocket command `notes_manager/subscribe` (works for all 
 ---
 
 ## 📋 Changelog
+
+### v4.0.0
+- ⚙️ **Set up from the UI**: Settings → Devices & services. The `notes_manager:` line in `configuration.yaml` is moved there automatically (with a repair message to remove the line). Reloading or disabling works without restarting Home Assistant
+- 🖼️ **Photos as separate files** in `/config/notes_manager_images/` instead of inside the notes file. The notes file stays small and is no longer rewritten with all photos on every tick of a checklist. Photos are only served to logged-in users and are deleted when no note uses them
+- 💾 **One-time backup**: the first start copies the notes file to `/config/notes_manager_backup_v3/`, exactly as it was, before anything moves
+- 🧩 Code split into modules (store, images, reminders, API, actions, card); planned reminders stop when the integration is unloaded
+- ✅ Tests with pytest in the repository, run by GitHub Actions on every push
+- ℹ️ Minimum Home Assistant 2024.4
 
 ### v3.1.0
 - 🗄️ Live-update events no longer contain photos: Home Assistant stores every event in its database, so each change (even ticking a checklist item) wrote the photos again. Cards now fetch a note only when its photos changed (new: `GET /api/notes_manager/notes/{id}`)
